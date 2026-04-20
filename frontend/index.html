@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>任务管理系统</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2 {
+            color: #333;
+        }
+        .task {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+        }
+        .task h3 {
+            margin-top: 0;
+        }
+        .task .meta {
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 5px;
+        }
+        .form-group {
+            margin-bottom: 10px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 8px;
+            box-sizing: border-box;
+        }
+        button {
+            padding: 10px 15px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .delete-btn {
+            background-color: #f44336;
+        }
+        .delete-btn:hover {
+            background-color: #da190b;
+        }
+        .filter {
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>任务管理系统</h1>
+
+    <!-- 任务过滤 -->
+    <div class="filter">
+        <h2>过滤任务</h2>
+        <select id="statusFilter">
+            <option value="">所有状态</option>
+            <option value="待处理">待处理</option>
+            <option value="进行中">进行中</option>
+            <option value="已完成">已完成</option>
+        </select>
+        <select id="priorityFilter">
+            <option value="">所有优先级</option>
+            <option value="高">高</option>
+            <option value="中">中</option>
+            <option value="低">低</option>
+        </select>
+        <button onclick="filterTasks()">应用过滤</button>
+    </div>
+
+    <!-- 任务列表 -->
+    <div id="taskList">
+        <h2>任务列表</h2>
+        <!-- 任务将在这里动态生成 -->
+    </div>
+
+    <!-- 创建任务表单 -->
+    <div id="createTaskForm">
+        <h2>创建任务</h2>
+        <div class="form-group">
+            <label for="taskName">任务名称</label>
+            <input type="text" id="taskName" required>
+        </div>
+        <div class="form-group">
+            <label for="taskDescription">任务描述</label>
+            <textarea id="taskDescription"></textarea>
+        </div>
+        <div class="form-group">
+            <label for="taskStatus">状态</label>
+            <select id="taskStatus">
+                <option value="待处理">待处理</option>
+                <option value="进行中">进行中</option>
+                <option value="已完成">已完成</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="taskPriority">优先级</label>
+            <select id="taskPriority">
+                <option value="高">高</option>
+                <option value="中">中</option>
+                <option value="低">低</option>
+            </select>
+        </div>
+        <button onclick="createTask()">创建任务</button>
+    </div>
+
+    <!-- 编辑任务表单 -->
+    <div id="editTaskForm" style="display: none;">
+        <h2>编辑任务</h2>
+        <input type="hidden" id="editTaskId">
+        <div class="form-group">
+            <label for="editTaskName">任务名称</label>
+            <input type="text" id="editTaskName" required>
+        </div>
+        <div class="form-group">
+            <label for="editTaskDescription">任务描述</label>
+            <textarea id="editTaskDescription"></textarea>
+        </div>
+        <div class="form-group">
+            <label for="editTaskStatus">状态</label>
+            <select id="editTaskStatus">
+                <option value="待处理">待处理</option>
+                <option value="进行中">进行中</option>
+                <option value="已完成">已完成</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="editTaskPriority">优先级</label>
+            <select id="editTaskPriority">
+                <option value="高">高</option>
+                <option value="中">中</option>
+                <option value="低">低</option>
+            </select>
+        </div>
+        <button onclick="updateTask()">更新任务</button>
+        <button onclick="cancelEdit()">取消</button>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:8080/api/tasks';
+
+        // 加载任务列表
+        async function loadTasks() {
+            try {
+                const response = await fetch(API_BASE_URL);
+                if (!response.ok) throw new Error('网络响应错误');
+                const tasks = await response.json();
+                renderTasks(tasks);
+            } catch (error) {
+                console.error('加载任务失败:', error);
+                document.getElementById('taskList').innerHTML = '<p>加载任务失败，请刷新页面重试</p>';
+            }
+        }
+
+        // 渲染任务列表
+        function renderTasks(tasks) {
+            const taskList = document.getElementById('taskList');
+            if (tasks.length === 0) {
+                taskList.innerHTML = '<h2>任务列表</h2><p>暂无任务</p>';
+                return;
+            }
+
+            let html = '<h2>任务列表</h2>';
+            tasks.forEach(task => {
+                html += `
+                    <div class="task">
+                        <h3>${task.name}</h3>
+                        <p>${task.description}</p>
+                        <div class="meta">
+                            状态: ${task.status} | 优先级: ${task.priority} | 创建时间: ${new Date(task.created_at).toLocaleString()}
+                        </div>
+                        <button onclick="editTask(${task.id})">编辑</button>
+                        <button class="delete-btn" onclick="deleteTask(${task.id})">删除</button>
+                    </div>
+                `;
+            });
+            taskList.innerHTML = html;
+        }
+
+        // 创建任务
+        async function createTask() {
+            const name = document.getElementById('taskName').value;
+            const description = document.getElementById('taskDescription').value;
+            const status = document.getElementById('taskStatus').value;
+            const priority = document.getElementById('taskPriority').value;
+
+            if (!name) {
+                alert('请输入任务名称');
+                return;
+            }
+
+            try {
+                const response = await fetch(API_BASE_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ name, description, status, priority })
+                });
+                if (!response.ok) throw new Error('网络响应错误');
+                await response.json();
+                // 重置表单
+                document.getElementById('taskName').value = '';
+                document.getElementById('taskDescription').value = '';
+                // 重新加载任务列表
+                loadTasks();
+            } catch (error) {
+                console.error('创建任务失败:', error);
+                alert('创建任务失败，请重试');
+            }
+        }
+
+        // 编辑任务
+        async function editTask(id) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/${id}`);
+                if (!response.ok) throw new Error('网络响应错误');
+                const task = await response.json();
+                
+                // 填充编辑表单
+                document.getElementById('editTaskId').value = task.id;
+                document.getElementById('editTaskName').value = task.name;
+                document.getElementById('editTaskDescription').value = task.description;
+                document.getElementById('editTaskStatus').value = task.status;
+                document.getElementById('editTaskPriority').value = task.priority;
+                
+                // 显示编辑表单
+                document.getElementById('editTaskForm').style.display = 'block';
+            } catch (error) {
+                console.error('获取任务失败:', error);
+                alert('获取任务失败，请重试');
+            }
+        }
+
+        // 更新任务
+        async function updateTask() {
+            const id = document.getElementById('editTaskId').value;
+            const name = document.getElementById('editTaskName').value;
+            const description = document.getElementById('editTaskDescription').value;
+            const status = document.getElementById('editTaskStatus').value;
+            const priority = document.getElementById('editTaskPriority').value;
+
+            if (!name) {
+                alert('请输入任务名称');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ name, description, status, priority })
+                });
+                if (!response.ok) throw new Error('网络响应错误');
+                await response.json();
+                // 隐藏编辑表单
+                cancelEdit();
+                // 重新加载任务列表
+                loadTasks();
+            } catch (error) {
+                console.error('更新任务失败:', error);
+                alert('更新任务失败，请重试');
+            }
+        }
+
+        // 取消编辑
+        function cancelEdit() {
+            document.getElementById('editTaskForm').style.display = 'none';
+        }
+
+        // 删除任务
+        async function deleteTask(id) {
+            if (!confirm('确定要删除这个任务吗？')) return;
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+                if (!response.ok) throw new Error('网络响应错误');
+                // 重新加载任务列表
+                loadTasks();
+            } catch (error) {
+                console.error('删除任务失败:', error);
+                alert('删除任务失败，请重试');
+            }
+        }
+
+        // 过滤任务
+        async function filterTasks() {
+            const status = document.getElementById('statusFilter').value;
+            const priority = document.getElementById('priorityFilter').value;
+
+            try {
+                let url = API_BASE_URL;
+                if (status) {
+                    url = `${API_BASE_URL}/status/${status}`;
+                } else if (priority) {
+                    url = `${API_BASE_URL}/priority/${priority}`;
+                }else{
+                    alert("当前暂无此筛选项")
+                }
+
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('网络响应错误');
+                const tasks = await response.json();
+                renderTasks(tasks);
+            } catch (error) {
+                console.error('过滤任务失败:', error);
+                alert('过滤任务失败，请重试');
+            }
+        }
+
+        // 页面加载时加载任务列表
+        window.onload = loadTasks;
+    </script>
+</body>
+</html>
